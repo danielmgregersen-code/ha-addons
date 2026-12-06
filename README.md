@@ -83,8 +83,13 @@ Every time the coach plans a workout it includes a fueling recommendation in its
 
 At Zone 2 intensity, solid food and complex carbs are fine. At sweet spot, threshold, VO2max, or racing intensity, blood is shunted to the legs — switch entirely to liquid carbohydrates and easily digestible gels and push toward the upper end of the range.
 
+### The plan is a minimum
+What the coach puts on your calendar is the week's **required intensity** — the structured sessions, `hard_intervals_per_week` of them — and nothing else. Easy riding is yours to add: as much as time allows, on whichever days suit you. The coach does not place endurance rides on specific days, because a calendar entry you ride on another day is recorded as a session you skipped.
+
+That carries through to how completed training is judged. Riding further than planned, extending a session, or holding a hill at sweet spot inside an endurance ride is an extension, never a deviation: your weekly cap is the budget for what gets *planned*, and a week above it is raised only when your wellness trend or the next session's execution shows it cost something. Extra efforts are measured and credited — the execution tag marks them `+1 extra effort 7m` — and only a rep count below the planned one, or `n short`, means work was missed. A deload or taper week is the exception, and the coach says so when it applies.
+
 ### Weekly planning note
-The coach reads and writes a planning note on Monday of each week. If no note exists it writes one automatically, outlining the week's focus, planned sessions with their type and duration, and expected total TSS. It is updated (never duplicated) whenever the plan changes.
+The coach reads and writes a planning note on Monday of each week. If no note exists it writes one automatically, outlining the week's focus, the structured sessions with their type and duration, how much easy riding there is room for alongside them, and the planned total TSS. It is updated (never duplicated) whenever the plan changes.
 
 ### Block periodization with race awareness
 Set a `block_start_date` once and the coach tracks your position in a repeating 4-week cycle automatically — Base/Re-introduction, Progressive Overload, Peak Stress, and Deload. The cycle repeats indefinitely from the date you set.

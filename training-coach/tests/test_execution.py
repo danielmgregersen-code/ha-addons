@@ -533,3 +533,109 @@ class TestNoPlanIsDistinguishedFromUnstructured(unittest.TestCase):
         got = compare_execution(None, payload([iv(5400, 180, 70)]))
         self.assertEqual(got["reason"], "no_plan")
 
+
+
+class TestThePlanIsAMinimum(unittest.TestCase):
+    """Work done on top of the prescribed set is an extension, not a deviation.
+
+    An extra effort used to enter the rep comparison purely because its duration fell
+    in the window, producing "4/3" and — because short_reps zips the pool against the
+    prescribed durations in order — a phantom "1 short" against a prescription it was
+    never part of. The accusation even depended on where the extra effort sorted.
+    """
+
+    REPS = [iv(900, 272, 91, index=10), iv(900, 269, 90, index=20),
+            iv(900, 268, 90, index=30)]
+
+    def _measure(self, efforts):
+        return compare_execution(plan(), payload(sorted(
+            efforts, key=lambda i: i["start_index"])))
+
+    def test_a_hill_inside_a_longer_ride_is_not_a_short_rep(self):
+        got = self._measure(self.REPS + [iv(420, 265, 89, index=25)])
+        self.assertEqual((got["reps_done"], got["reps_planned"]), (3, 3))
+        self.assertEqual(got["short_reps"], 0)
+        self.assertEqual(got["extra_efforts"], 1)
+        self.assertEqual(got["extra_min"], 7)
+
+    def test_where_the_extra_effort_falls_makes_no_difference(self):
+        """It used to: sorting third was an accusation, sorting last was not."""
+        verdicts = [self._measure(self.REPS + [iv(420, 265, 89, index=i)])
+                    for i in (5, 15, 25, 99)]
+        for got in verdicts:
+            self.assertEqual((got["reps_done"], got["short_reps"]), (3, 0))
+        self.assertEqual({got["fade_pct"] for got in verdicts}, {verdicts[0]["fade_pct"]})
+
+    def test_the_fade_is_measured_across_the_prescribed_reps_only(self):
+        clean = self._measure(self.REPS)
+        extended = self._measure(self.REPS + [iv(420, 200, 67, index=25)])
+        self.assertEqual(extended["fade_pct"], clean["fade_pct"])
+        self.assertEqual(extended["reps"], clean["reps"])
+
+    def test_a_fourth_full_rep_reads_as_three_plus_one(self):
+        """Four equal efforts against a prescription of three: the true statement is
+        "all three done, and one more", not "four of three"."""
+        got = self._measure(self.REPS + [iv(900, 262, 88, index=40)])
+        self.assertEqual((got["reps_done"], got["reps_planned"]), (3, 3))
+        self.assertEqual(got["extra_efforts"], 1)
+        self.assertLessEqual(got["target_hit"], got["reps_planned"])
+
+    def test_a_genuine_shortfall_still_reads_as_one(self):
+        """The whole point of the measurement. This must not become a way to hide
+        missed work."""
+        got = self._measure([iv(900, 272, 91, index=10), iv(600, 265, 89, index=20)])
+        self.assertEqual((got["reps_done"], got["reps_planned"]), (2, 3))
+        self.assertEqual(got["short_reps"], 1)
+        self.assertNotIn("extra_efforts", got)
+
+    def test_an_effort_below_the_pool_floor_is_still_invisible(self):
+        """Unchanged: too short to be mistaken for a rep, so it never enters."""
+        got = self._measure(self.REPS + [iv(120, 300, 100, index=25)])
+        self.assertEqual(got["reps_done"], 3)
+        self.assertNotIn("extra_efforts", got)
+
+    def test_the_tag_marks_the_extra_as_extra(self):
+        got = self._measure(self.REPS + [iv(420, 265, 89, index=25)])
+        tag = _exec_tag(got, structured=True)
+        self.assertIn("3/3", tag)
+        self.assertIn("+1 extra effort 7m", tag)
+        self.assertNotIn("short", tag)
+        self.assertNotIn("4/3", tag)
+
+    def test_the_auto_review_note_credits_the_extra_work(self):
+        got = self._measure(self.REPS + [iv(420, 265, 89, index=25)])
+        sentence = execution_sentence(got)
+        self.assertIn("3 of 3 reps", sentence)
+        self.assertIn("beyond the prescribed set", sentence)
+        self.assertIn("Credit it", sentence)
+
+
+class TestTheCoachIsNotToldToPenaliseVolume(unittest.TestCase):
+    def test_no_prompt_judges_a_session_on_planned_load(self):
+        import agent
+        for name in (n for n in dir(agent) if n.endswith("_PROMPT")):
+            with self.subTest(prompt=name):
+                text = getattr(agent, name)
+                self.assertNotIn("TSS vs expected", text)
+                self.assertNotIn("under/over target", text)
+                self.assertNotIn("junk miles", text)
+
+    def test_the_judging_prompts_carry_the_training_model(self):
+        import agent
+        for name in ("AUTO_REVIEW_SYSTEM_PROMPT", "REVIEW_SYSTEM_PROMPT",
+                     "WEEKLY_RECAP_SYSTEM_PROMPT"):
+            with self.subTest(prompt=name):
+                self.assertIn("The plan is a minimum", getattr(agent, name))
+
+    def test_planning_is_told_not_to_fill_the_week_with_easy_rides(self):
+        import agent
+        text = agent.PLANNING_SYSTEM_PROMPT
+        self.assertIn("Create ONLY the structured sessions", text)
+        self.assertIn("recorded as having skipped", text)
+
+    def test_the_credit_does_not_become_an_instruction_to_do_more(self):
+        """The athlete asked for extra work to count positively. That must not turn
+        the coach into one that asks for more than the plan."""
+        import agent
+        self.assertIn("Do NOT prescribe or encourage more than the plan",
+                      agent.AUTO_REVIEW_SYSTEM_PROMPT)

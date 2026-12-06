@@ -37,7 +37,7 @@ MAX_CHARS = {"planning": 8000, "review": 4000, "recap": 8000, "wellness": 1200}
 # Execution record schema. Bumping it makes needs_execution re-measure every stored
 # session through the existing drip — the raw interval payloads are not kept, so a
 # richer record can only be rebuilt by fetching again.
-EXEC_VERSION = 3
+EXEC_VERSION = 4
 # Structured sessions the review scope carries beyond the five most recent rides.
 # Review is the scope the athlete discusses rides in, and it used to hold the five
 # newest sessions of ANY kind — four easy spins and a walk, for an athlete who rides
@@ -87,7 +87,11 @@ record of interval execution; do not call get_activity_intervals to re-derive a 
 states. A tag reading "ex not measured (...)" gives the reason no comparison was possible — no plan on
 record, laps that did not line up — and is NEVER evidence of a missed session; neither is the
 "Execution coverage" line, which counts measurements, not adherence. Say the measurement is missing,
-not that the work was. A session with no tag at all was unstructured, a group ride, or not measured."""
+not that the work was. A session with no tag at all was unstructured, a group ride, or not measured.
+The plan is a MINIMUM. "+2 extra efforts 9m" means work was done on top of the prescribed set — an
+extra effort, a longer ride, a hill held at tempo inside an endurance ride. Credit it; it is never a
+shortfall and never a compliance problem. Only "n short" and a reps figure below the planned one say
+work was missed."""
 
 
 # ── Pure helpers ──
@@ -514,9 +518,16 @@ def compare_execution(plan, payload, ftp=None, trainer=False):
                 "reps_planned": reps_planned, "efforts": len(pool),
                 "work_min": round(actual_work / 60)}
 
+    # Separate the prescribed reps from work done on top of them. The plan is a
+    # minimum: an effort beyond it is an extension, not a deviation, and it must not
+    # be judged against a prescription it was never part of.
+    expected = _expected_durations(sets)
+    chosen, extra = _select_prescribed(pool, expected)
+    chosen_work = sum(_num(i.get("duration_seconds")) or 0 for i in chosen)
+
     band = sets[0]["band"] if len(sets) == 1 else None
     hits = unknown = 0
-    for interval in pool:
+    for interval in chosen:
         if not band or band.get("ramp"):
             continue
         if band["unit"] == "pct":
@@ -530,30 +541,36 @@ def compare_execution(plan, payload, ftp=None, trainer=False):
             hits += 1
 
     short = 0
-    for interval, expected in zip(pool, _expected_durations(sets)):
+    for interval, want in zip(chosen, expected):
         actual = _num(interval.get("duration_seconds")) or 0
-        if actual < expected - max(SHORT_REP_FLOOR, 0.10 * expected):
+        if actual < want - max(SHORT_REP_FLOOR, 0.10 * want):
             short += 1
 
     result = {**out, "basis": "plan", "match": match,
-              "reps_planned": reps_planned, "reps_done": len(pool),
-              "short_reps": short, "work_min": round(actual_work / 60),
+              "reps_planned": reps_planned, "reps_done": len(chosen),
+              "short_reps": short, "work_min": round(chosen_work / 60),
               "label": sets[0]["label"]}
+    if extra:
+        # Facts, never reps: reps_done can no longer exceed reps_planned.
+        result["extra_efforts"] = len(extra)
+        extra_seconds = sum(_num(i.get("duration_seconds")) or 0 for i in extra)
+        if extra_seconds:
+            result["extra_min"] = round(extra_seconds / 60)
     prescribed = plan_text(plan)
     if prescribed:
         result["plan_text"] = prescribed
-    values, unit = _rep_values(pool, ftp)
+    values, unit = _rep_values(chosen, ftp)
     if values:
         result["reps"] = values
         result["rep_unit"] = unit
-    if band and not band.get("ramp") and unknown * 3 <= len(pool):
+    if band and not band.get("ramp") and unknown * 3 <= len(chosen):
         result["target_hit"] = hits
         midpoint = (band["low"] + band["high"]) / 2
         values = [v for v in ((_rep_pct(i, ftp) if band["unit"] == "pct"
-                               else _num(i.get("avg_power"))) for i in pool) if v]
+                               else _num(i.get("avg_power"))) for i in chosen) if v]
         if values and midpoint:
             result["target_rel"] = round((_median(values) or 0) / midpoint * 100)
-    fade = _fade(pool)
+    fade = _fade(chosen)
     if fade is not None:
         result["fade_pct"] = fade
     return result
@@ -565,6 +582,35 @@ def _expected_durations(sets):
     for item in sets:
         out.extend([item["work_seconds"]] * item["reps"])
     return out
+
+
+def _select_prescribed(pool, expected):
+    """Split detected efforts into the prescribed reps and whatever was done on top.
+
+    Returns (chosen, extra), both in time order. An effort beyond the plan — a hill
+    held at sweet spot inside a longer ride, a bonus rep when the legs are good —
+    used to enter the rep comparison purely because its duration fell in the window.
+    That produced "4/3", and because short_reps zips the pool against the prescribed
+    durations in order, it produced a phantom "1 short" the moment the extra effort
+    happened to sort before a real rep.
+
+    Keeps the efforts that best fit the prescription, by relative difference from the
+    nearest prescribed duration, ties going to the earlier effort — so four equal
+    reps against a prescription of three read as the first three plus one extra.
+    """
+    if len(pool) <= len(expected):
+        return list(pool), []
+    wanted = [e for e in expected if e]
+
+    def misfit(interval):
+        actual = _num(interval.get("duration_seconds")) or 0
+        return min(abs(actual - want) / want for want in wanted) if wanted else 0
+
+    ranked = sorted(enumerate(pool), key=lambda pair: (misfit(pair[1]), pair[0]))
+    keep = {index for index, _ in ranked[:len(expected)]}
+    chosen = [effort for index, effort in enumerate(pool) if index in keep]
+    extra = [effort for index, effort in enumerate(pool) if index not in keep]
+    return chosen, extra
 
 
 def _fade(efforts):
@@ -724,6 +770,12 @@ def execution_sentence(record) -> str:
         bits.append(f"{record['short_reps']} rep(s) cut short")
     sentence = ("Measured execution for this ride, computed by the add-on from the device "
                 "intervals against the workout it planned: " + ", ".join(bits) + ".")
+    if record.get("extra_efforts"):
+        count = record["extra_efforts"]
+        minutes = f" totalling {record['extra_min']:g} min" if record.get("extra_min") else ""
+        sentence += (f" {count} further effort{'' if count == 1 else 's'}{minutes} "
+                     f"beyond the prescribed set — the plan is a minimum, so this is work "
+                     f"done on top of it. Credit it; it is not a deviation.")
     if record.get("erg"):
         sentence += (" Ridden on a trainer, so hitting the target is the trainer's doing — "
                      "judge fade and completion, not target accuracy.")
@@ -823,6 +875,14 @@ def _exec_bits(record) -> list:
         bits.append(f"fade {record['fade_pct']:+g}%")
     if record.get("short_reps"):
         bits.append(f"{record['short_reps']} short")
+    if record.get("extra_efforts"):
+        # Work done on top of the plan. Rendered last and marked "+" so it reads as
+        # an extension of the session, which is what it is, and never as a shortfall.
+        count = record["extra_efforts"]
+        extra = f"+{count} extra effort" + ("" if count == 1 else "s")
+        if record.get("extra_min"):
+            extra += f" {record['extra_min']:g}m"
+        bits.append(extra)
     return bits
 
 
