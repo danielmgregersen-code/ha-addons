@@ -35,6 +35,7 @@
   coach says so when it applies.
 - Your stored sessions are re-measured automatically after the update, so that ride
   loses its "1 short".
+- The add-on finally has an icon in the Add-ons list instead of the placeholder.
 
 ## 1.11.2
 
