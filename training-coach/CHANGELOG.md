@@ -1,5 +1,41 @@
 # Changelog
 
+## 1.12.0
+
+**The plan is now treated as your weekly minimum, not a contract.**
+
+- **Riding more than planned is no longer negative.** Extending a session, riding
+  much further, or holding a hill at sweet spot inside an endurance ride counted
+  against you in three separate places: the coach tick was judged on "TSS vs
+  expected load", the Monday recap was told to flag sessions "significantly
+  under/over target", and the planner was told to prefer intensity "over junk
+  miles". All three are gone, replaced by one rule the review, the recap and the
+  nightly note all read: completing the prescribed work is a success whatever was
+  added around it.
+- **Fixed a phantom "1 short".** An extra effort inside a session — that sweet-spot
+  hill — was compared against one of the prescribed reps purely because its length
+  fell in the matching window. A 3x12 session ridden in full plus a 6-minute hill
+  was recorded as `4/3 ... 1 short`: four of three reps, one of them cut short, when
+  in fact all three were completed. Worse, whether you were accused depended on
+  where in the ride the hill fell. Extra efforts are now separated from the
+  prescribed reps before anything is judged, so the fade and the on-target count are
+  measured across your actual intervals.
+- **Extra work is credited.** The execution tag marks it `+1 extra effort 7m`, the
+  recap puts it under Highlights, and it can lift the coach tick. The coach will not
+  start asking you for more than the plan — it credits what you did, and still names
+  the cost when your wellness or the next session shows one.
+- **The calendar now holds only the structured sessions.** Easy rides are no longer
+  placed on specific days, because a ride you did on another day was recorded as a
+  session you skipped — 38 of 134 planned sessions were sitting in your history that
+  way. The weekly note says instead how much easy riding there is room for and what
+  it is for.
+- Your weekly cap is now explicitly the budget for what gets *planned*. A completed
+  week above it is raised only when your wellness trend or the next session's
+  execution shows it cost something. A deload or taper week is the exception, and the
+  coach says so when it applies.
+- Your stored sessions are re-measured automatically after the update, so that ride
+  loses its "1 short".
+
 ## 1.11.2
 
 - **Fixed "model returned no text" when asking for an in-depth review.** 1.11.0

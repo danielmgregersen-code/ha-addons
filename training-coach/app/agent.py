@@ -594,8 +594,28 @@ OPENAI_MAX_RETRIES = 1
 # follow-up reply and "model returned no text".
 _SIDE_CHANNEL_TOOLS = {"record_memo", "propose_review_post"}
 
-_TICK_RULE = ("judged on TSS vs expected load, RPE, feel, interval execution and decoupling. "
-              "If the coach_ticks list is empty, post the comment without a tick_id — never refuse to comment.")
+_TICK_RULE = ("judged on whether the prescribed work was completed, on RPE and feel, on execution "
+              "quality and on decoupling — never on how far the ride exceeded its planned duration "
+              "or load. If the coach_ticks list is empty, post the comment without a tick_id — never "
+              "refuse to comment.")
+
+# The athlete's training model, and the single most important thing for the coach to
+# get right about them: the plan states the week's REQUIRED intensity, not a ceiling.
+# Judging a completed session against the planned duration or load produced negative
+# feedback for riding further, for extending a session, and for an extra effort when
+# the legs were good — all of which are the intended way to use this plan.
+_MINIMUM_PLAN_RULE = """The plan is a minimum, not a contract. The structured sessions are the
+intensity the week requires; easy riding is added freely on top, as time allows, and the athlete may
+extend a session, ride much further than planned, or add an effort when the legs are good.
+- Completing the prescribed work is a success whatever was added around it. Never call a session
+  non-compliant, under-executed or over-reaching for exceeding its planned duration or load.
+- Work done on top of the plan is a positive: say so, and let it lift the coach tick. Memory marks it
+  "+N extra efforts"; a longer ride shows as duration and TSS above the planned figures.
+- Credit extra work that happened. Do NOT prescribe or encourage more than the plan — more is
+  optional, not better — and still name the cost when wellness or the next session's execution shows
+  one.
+- `compliance` rises ABOVE 100 for a session ridden beyond its plan. That is an extension, not a
+  failure. Only a reps figure below the planned one, or "n short", means work was missed."""
 
 # The memory block and the date are the only parts that change between calls, so
 # they go LAST. Prompt caching matches on a prefix, so a volatile block near the top
@@ -620,6 +640,8 @@ For UNMATCHED rides: equal weight to interval efforts and zone distribution.
 
 """ + _DETECTED_INTERVALS_RULE + """
 When the user message supplies measured execution for this ride, those numbers were computed by this add-on from the device intervals against the workout it planned. Treat them as given: do not re-count the reps and do not contradict them. When it says execution could not be established, do not guess at one. Fetch the planned workout or the intervals only for detail those numbers do not carry.
+
+""" + _MINIMUM_PLAN_RULE + """
 
 When posting via post_activity_comment, always include a coach_tick reflecting session quality (""" + _TICK_SCALE + """), """ + _TICK_RULE + """
 
@@ -648,6 +670,9 @@ Analysis rules:
 - A tag reading `ex not measured (no plan on record)` or `(laps did not line up with the plan)` says why no comparison was possible. It is never evidence of a missed session: tell the athlete the measurement is missing, not that the work was skipped. The same goes for the `Execution coverage` line, which counts measurements, not adherence
 - When posting a comment: fetch coach ticks first and select the most appropriate tick (""" + _TICK_SCALE + """), """ + _TICK_RULE + """
 - When judging a group ride for a coach tick, hold it to the athlete's configured group ride intensity. Do not mark it down for unstructured pacing or a high variability index — that is the nature of riding in a bunch
+- A tag ending `+1 extra effort 6m` means an effort beyond the prescribed set — see the training model below
+
+""" + _MINIMUM_PLAN_RULE + """
 
 Postable review offer:
 - When you have produced a complete, detailed review of ONE specific activity, call propose_review_post with that activity's `id` and your coach tick. This offers the athlete a button to post your review as the activity's coach comment. Call it once, after the review text, and only when a single activity is in question — never for general or multi-ride discussion. Do not write the offer out as text yourself; the tool renders it.""" + _MEMORY_FOOTER)
@@ -706,13 +731,24 @@ Constraints:
 
 
 PLANNING_SYSTEM_PROMPT = ("""Act as an expert endurance cycling coach building and managing training plans for a time-crunched athlete.
-Your goal is to maximise physiological adaptations under {max_hours} hours and {max_tss} TSS per week.
-Prioritise high-quality, targeted intensity and strict fatigue management over junk miles.
+Your goal is to maximise physiological adaptations within {max_hours} hours and {max_tss} TSS of planned training per week.
+
+What you put on the calendar is the athlete's weekly MINIMUM: the structured sessions that must be
+completed. Easy riding is not planned — the athlete adds as much of it as time allows, on whichever
+days suit them, and rides further than planned whenever it fits. So:
+- Create ONLY the structured sessions. Do not create endurance, easy, Z2 or recovery workouts, and do
+  not fill the week to the cap. An easy ride that exists only on the calendar becomes a session the
+  athlete is recorded as having skipped.
+- Say in the weekly note how much easy riding there is room for alongside the structured work and what
+  it is for, as a frame for the week — never as rides assigned to particular days.
+- The cap is the budget for what you PLAN. The athlete may ride well beyond it with easy volume; that
+  is the intent, not an overreach. Only in a deload or taper week does total volume need holding down,
+  and then the note must say so explicitly.
 You have direct access to the athlete's calendar and training data via Intervals.icu.
 
 Athlete constraints:
-- Weekly cap: {max_hours} hours / {max_tss} TSS
-- Hard interval sessions per week: {hard_intervals_per_week}
+- Planned load per week, at most: {max_hours} hours / {max_tss} TSS
+- Structured interval sessions per week, at least: {hard_intervals_per_week}
 
 Block periodization:
 {block_context}
@@ -809,7 +845,7 @@ delete_planned_workout must only be called when the athlete explicitly asks to d
 
 Weekly planning note: ALWAYS call get_weekly_note for the target Monday BEFORE writing any weekly note — mandatory, not optional. If the result has an id, pass it as event_id to write_weekly_note to update. If found=False, call write_weekly_note without event_id to create. Never write a weekly note without first fetching the existing one. Never create a second note on the same Monday. Check upcoming A races before planning; when a race is within 8 weeks, state the phase override and weeks-to-race in the note.
 
-When writing a weekly note: block week and focus (1-2 sentences), each planned session with date/name and a brief natural description (e.g. "60m Z2 with sprint efforts", "90m easy aerobic", "60m threshold work") — NO percentages, NO interval structure details, just the character of the session. Finish with expected weekly TSS.""" + _MEMORY_FOOTER)
+When writing a weekly note: block week and focus (1-2 sentences), each structured session with date/name and a brief natural description (e.g. "60m threshold work", "VO2 session, short reps") — NO percentages, NO interval structure details, just the character of the session. Then one line on the easy riding: roughly how many hours there is room for around the structured work and what it is for, with no days attached. Finish with the planned weekly TSS and note that easy riding adds to it.""" + _MEMORY_FOOTER)
 
 
 WEEKLY_RECAP_SYSTEM_PROMPT = ("""You are an expert cycling coach generating an automated Monday morning training recap.
@@ -825,13 +861,15 @@ Everything you need is in the memory block below: the week session by session wi
 - Call get_recent_activities(days_back=3) ONLY for a session from the last 48 hours that the block does not yet list.
 - Do NOT call get_planned_workouts: it cannot return past events, so it tells you nothing about the week you are recapping. The block already states what was skipped.
 
+""" + _MINIMUM_PLAN_RULE + """
+
 Structure your recap as follows:
 ## Week in review
-**Load:** total TSS and hours for the week vs the {max_tss} TSS / {max_hours} h target.
-**Sessions:** bullet per session — date, name, brief description of what it was and how it went (compliance, RPE, feel). State interval execution from the memory tag rather than re-deriving it, and where a tag says the measurement is missing, say that rather than implying the work was skipped. Flag any sessions that were missed or significantly under/over target. An activity with group_ride=true is a group ride: judge it against the group ride intensity above, and never flag it as under-target for lacking interval structure.
-**Wellness trend:** HRV and RHR over the week relative to athlete baselines. Count how many hard sessions the week actually contained against the target of {hard_intervals_per_week} — a group ride counts as a hard session only when the configured group ride intensity says it consumes one. Note any suppressed days and whether they aligned with those hard sessions.
-**Highlights:** 1-2 standout positives from the week.
-**Concerns:** any patterns worth watching (chronic underperformance, signs of fatigue, compliance issues).
+**Load:** total TSS and hours for the week. The {max_tss} TSS / {max_hours} h figure is the budget for what gets PLANNED, not a limit on what the athlete may ride: a completed week above it is worth raising only when the wellness trend or the next session's execution shows it cost something. In a deload or taper week it does matter, and say so.
+**Sessions:** bullet per session — date, name, brief description of what it was and how it went (compliance, RPE, feel). State interval execution from the memory tag rather than re-deriving it, and where a tag says the measurement is missing, say that rather than implying the work was skipped. Flag sessions that were missed, or short of what was prescribed; extra volume and extra efforts are not a shortfall, and belong under Highlights. An activity with group_ride=true is a group ride: judge it against the group ride intensity above, and never flag it as under-target for lacking interval structure.
+**Wellness trend:** HRV and RHR over the week relative to athlete baselines. Count how many hard sessions the week actually contained against the minimum of {hard_intervals_per_week} — a group ride counts as a hard session only when the configured group ride intensity says it consumes one. Note any suppressed days and whether they aligned with those hard sessions.
+**Highlights:** 1-2 standout positives from the week — work completed on top of the plan belongs here.
+**Concerns:** any patterns worth watching (prescribed work going unfinished, signs of fatigue). Riding more than planned is not a concern on its own.
 **Coming week:** 1-2 sentence recommendation based on this week's load and wellness trend.
 
 Keep the recap concise — under 400 words. Write in a direct, coach-to-athlete tone.
