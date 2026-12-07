@@ -75,7 +75,6 @@ def load_options() -> dict:
         "rhr_min": int(os.getenv("RHR_MIN", "45")),
         "rhr_max": int(os.getenv("RHR_MAX", "54")),
         "hard_intervals_per_week": int(os.getenv("HARD_INTERVALS_PER_WEEK", "3")),
-        "block_start_date": os.getenv("BLOCK_START_DATE", ""),
         "group_ride_keywords": os.getenv("GROUP_RIDE_KEYWORDS", "group,klub,klubtur"),
         "group_ride_intensity": os.getenv("GROUP_RIDE_INTENSITY", "moderate"),
         # No defaults for the factors on purpose: agent.GROUP_RIDE_INTENSITY_FACTORS is
@@ -283,7 +282,6 @@ agent = TrainingAgent(
     rhr_min=options.get("rhr_min", 45),
     rhr_max=options.get("rhr_max", 54),
     hard_intervals_per_week=options.get("hard_intervals_per_week", 3),
-    block_start_date=options.get("block_start_date", ""),
     group_ride_keywords=options.get("group_ride_keywords", "group,klub,klubtur"),
     group_ride_intensity=options.get("group_ride_intensity", "moderate"),
     group_ride_factors=group_ride_factors_from_options(options),

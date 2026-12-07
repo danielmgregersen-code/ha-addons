@@ -750,8 +750,11 @@ Athlete constraints:
 - Planned load per week, at most: {max_hours} hours / {max_tss} TSS
 - Structured interval sessions per week, at least: {hard_intervals_per_week}
 
-Block periodization:
-{block_context}
+Block position — work this out from the calendar, never by asking the athlete:
+- Call get_weekly_note for the Monday you are planning and for the Monday before it. The note names the block week ("Week 2/4 — Progressive Overload") because you write that line into it yourself. The week you are planning is the one after, wrapping 4 back to 1.
+- If no note names a block week, read the weekly TSS in the memory block instead: a few weeks of rising load followed by a clear drop is a finished cycle, and the week after the drop starts the next one. State in the note which week you concluded and what you read it from.
+- If the history is too short to tell — fewer than three recorded weeks — start a new cycle at Week 1 and say so in the note.
+- Always name the block week and its number in the weekly note. It is the anchor the following week is derived from, so a note without it costs the next plan its bearings.
 
 Group rides:
 {group_context}
@@ -845,7 +848,7 @@ delete_planned_workout must only be called when the athlete explicitly asks to d
 
 Weekly planning note: ALWAYS call get_weekly_note for the target Monday BEFORE writing any weekly note — mandatory, not optional. If the result has an id, pass it as event_id to write_weekly_note to update. If found=False, call write_weekly_note without event_id to create. Never write a weekly note without first fetching the existing one. Never create a second note on the same Monday. Check upcoming A races before planning; when a race is within 8 weeks, state the phase override and weeks-to-race in the note.
 
-When writing a weekly note: block week and focus (1-2 sentences), each structured session with date/name and a brief natural description (e.g. "60m threshold work", "VO2 session, short reps") — NO percentages, NO interval structure details, just the character of the session. Then one line on the easy riding: roughly how many hours there is room for around the structured work and what it is for, with no days attached. Finish with the planned weekly TSS and note that easy riding adds to it.""" + _MEMORY_FOOTER)
+When writing a weekly note: the block week as a number out of four and its name ("Week 2/4 — Progressive Overload"), then the focus (1-2 sentences), each structured session with date/name and a brief natural description (e.g. "60m threshold work", "VO2 session, short reps") — NO percentages, NO interval structure details, just the character of the session. Then one line on the easy riding: roughly how many hours there is room for around the structured work and what it is for, with no days attached. Finish with the planned weekly TSS and note that easy riding adds to it.""" + _MEMORY_FOOTER)
 
 
 WEEKLY_RECAP_SYSTEM_PROMPT = ("""You are an expert cycling coach generating an automated Monday morning training recap.
@@ -962,7 +965,6 @@ class TrainingAgent:
         rhr_min: int = 45,
         rhr_max: int = 54,
         hard_intervals_per_week: int = 3,
-        block_start_date: str = "",
         group_ride_keywords: str = "group,klub,klubtur",
         group_ride_intensity: str = DEFAULT_GROUP_RIDE_INTENSITY,
         group_ride_factors: dict | None = None,
@@ -989,7 +991,6 @@ class TrainingAgent:
         self.rhr_min = rhr_min
         self.rhr_max = rhr_max
         self.hard_intervals_per_week = hard_intervals_per_week
-        self.block_start_date = block_start_date
         self.group_ride_keywords = [k.strip() for k in group_ride_keywords.split(",") if k.strip()]
         self.group_ride_intensity = normalize_group_ride_intensity(group_ride_intensity)
         # Re-normalising an already-normalised dict is idempotent and free; __init__ has
@@ -1390,7 +1391,6 @@ class TrainingAgent:
             self.hrv_min, self.hrv_max,
             self.rhr_min, self.rhr_max,
             self.hard_intervals_per_week,
-            self.block_start_date,
             tuple(self.group_ride_keywords),
             self.group_ride_intensity,
             # Sorted rather than the dict itself: str(dict) is insertion-ordered, and a
@@ -1417,19 +1417,6 @@ class TrainingAgent:
             "Resting HR range: not configured."
         )
 
-        if self.block_start_date:
-            try:
-                block_start = date_cls.fromisoformat(self.block_start_date)
-                days_in = (today - block_start).days
-                block_week = (days_in // 7) % 4 + 1
-                week_label = {1: "Week 1 — Base Load", 2: "Week 2 — Progressive Overload",
-                              3: "Week 3 — Peak Stress", 4: "Week 4 — Deload"}[block_week]
-                block_context = f"Current block week: {block_week}/4 ({week_label})"
-            except (ValueError, KeyError):
-                block_context = "Block start date is set but could not be parsed (use YYYY-MM-DD)."
-        else:
-            block_context = "Block start date not configured — ask the athlete which week of the block they are in if relevant."
-
         kw_str = ", ".join(self.group_ride_keywords) if self.group_ride_keywords else "none"
         group_context = (
             f"Group ride auto-detection keywords: {kw_str}.\n"
@@ -1453,7 +1440,6 @@ class TrainingAgent:
                 memory_context=MEMORY_SENTINEL,
                 max_hours=self.max_hours,
                 max_tss=self.max_tss,
-                block_context=block_context,
                 hard_intervals_per_week=self.hard_intervals_per_week,
                 group_context=group_context,
             )

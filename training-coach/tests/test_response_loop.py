@@ -599,5 +599,41 @@ class TestTextArrivingWithACall(unittest.TestCase):
         self.assertIn("reasoning", message, "the error must name what it did receive")
 
 
+class TestBlockPositionComesFromTheCalendar(unittest.TestCase):
+    """block_start_date was a date the athlete had to set and keep true. The coach
+    writes the block week into every weekly note itself, so the calendar already
+    holds the anchor — and a stale setting could contradict it."""
+
+    def test_the_setting_is_gone_from_the_constructor(self):
+        with self.assertRaises(TypeError):
+            TrainingAgent(openai_api_key="test", intervals_athlete_id="a1",
+                          intervals_api_key="k1", block_start_date="2026-01-05")
+
+    def test_planning_derives_the_block_from_the_weekly_note(self):
+        import agent
+        text = agent.PLANNING_SYSTEM_PROMPT
+        self.assertIn("Block position", text)
+        self.assertIn("get_weekly_note for the Monday you are planning", text)
+        self.assertNotIn("block_start_date", text)
+        self.assertNotIn("Block start date", text)
+
+    def test_the_note_must_carry_the_number_that_anchors_the_next_week(self):
+        import agent
+        self.assertIn("the block week as a number out of four",
+                      agent.PLANNING_SYSTEM_PROMPT)
+
+    def test_no_prompt_asks_the_athlete_which_week_they_are_in(self):
+        import agent
+        for name in (n for n in dir(agent) if n.endswith("_PROMPT")):
+            with self.subTest(prompt=name):
+                self.assertNotIn("ask the athlete which week", getattr(agent, name))
+
+    def test_the_fallbacks_are_stated(self):
+        """A missing note must not leave the planner guessing silently."""
+        text = __import__("agent").PLANNING_SYSTEM_PROMPT
+        self.assertIn("read the weekly TSS in the memory block", text)
+        self.assertIn("fewer than three recorded weeks", text)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.13.0
+
+- **The "Block start date" setting is gone.** The coach now works out where you are
+  in the 4-week cycle from the calendar instead. Every weekly note it writes names
+  the block week — "Week 2/4 — Progressive Overload" — so the next week continues
+  from that note. With no note to read it falls back to the weekly TSS pattern in its
+  own memory: load rising for a few weeks and then dropping is a finished cycle. It
+  says in the note what it concluded and what it read that from, so a wrong call is
+  visible and you fix it by editing the note rather than by recalculating a date.
+- The old setting had to be kept true by hand, and silently drifted out of step
+  whenever a week was shifted or a block restarted. **You do not need to do anything:**
+  Home Assistant drops the stored value on the next start and writes one line about it
+  in the Supervisor log.
+
 ## 1.12.0
 
 **The plan is now treated as your weekly minimum, not a contract.**

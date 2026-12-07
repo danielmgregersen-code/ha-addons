@@ -92,7 +92,9 @@ That carries through to how completed training is judged. Riding further than pl
 The coach reads and writes a planning note on Monday of each week. If no note exists it writes one automatically, outlining the week's focus, the structured sessions with their type and duration, how much easy riding there is room for alongside them, and the planned total TSS. It is updated (never duplicated) whenever the plan changes.
 
 ### Block periodization with race awareness
-Set a `block_start_date` once and the coach tracks your position in a repeating 4-week cycle automatically — Base/Re-introduction, Progressive Overload, Peak Stress, and Deload. The cycle repeats indefinitely from the date you set.
+The coach works in a repeating 4-week cycle — Base/Re-introduction, Progressive Overload, Peak Stress, Deload — and works out where you are from the calendar. Every weekly note it writes names the block week ("Week 2/4 — Progressive Overload"), so the following week reads that note and continues from it. With no note to read it falls back to the weekly TSS pattern in its own memory: load rising for a few weeks and then dropping is a finished cycle. It says in the note what it concluded and why, so a wrong call is visible and can be corrected by editing the note.
+
+There is nothing to configure. Earlier versions needed a `block_start_date`, which had to be kept true by hand and silently drifted out of step whenever a week was shifted.
 
 When an A-priority race is within 8 weeks, the coach overrides the normal block cycle to ensure optimal preparation:
 
@@ -249,7 +251,6 @@ The add-on reads these states through Home Assistant's API using the Supervisor 
 | `rhr_min` | Lower end of your normal resting HR in bpm |
 | `rhr_max` | Upper end of your normal resting HR in bpm — daily wellness check alerts if resting HR exceeds this |
 | `hard_intervals_per_week` | Number of hard interval sessions to target per week (default: 3) |
-| `block_start_date` | Monday that started your current training season in `YYYY-MM-DD` format. Set once — the 4-week cycle repeats automatically |
 | `group_ride_keywords` | Keywords to auto-detect group rides in activity names/tags (default: `group,klub,klubtur`) |
 | `group_ride_intensity` | How hard your group rides usually are: `easy`, `moderate` or `hard` (default: `moderate`). Only `hard` counts a group ride against your weekly hard-interval target; `easy` and `moderate` leave the full quota of structured sessions in place. Also selects which pair of intensity factors below is used |
 | `group_ride_if_<tier>_short` / `group_ride_if_<tier>_long` | Intensity factor the coach assumes when estimating a group ride's TSS, per tier and ride length. Defaults: easy 0.65/0.60, moderate 0.72/0.70, hard 0.80/0.77. Only the tier selected in `group_ride_intensity` is used. Quoted to two decimals; rarely worth changing |
